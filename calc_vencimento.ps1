@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Calcula as datas de vencimento (último e próximo boleto) numa troca de dia de vencimento.
+    Calcula as datas de vencimento (ultimo e proximo boleto) numa troca de dia de vencimento.
 
 .DESCRIPTION
-    Regra de referência da Com4:
-      - Vencimentos 05/10/15 cobram o mês ANTERIOR (referência = mês do vencimento - 1)
-      - Vencimentos 20/25    cobram o mês VIGENTE  (referência = mês do vencimento)
+    Regra de referencia da Com4:
+      - Vencimentos 05/10/15 cobram o mes ANTERIOR (referencia = mes do vencimento - 1)
+      - Vencimentos 20/25    cobram o mes VIGENTE  (referencia = mes do vencimento)
 
     Chamado pelo Espanso (/venc e /logvenc):
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File calc_vencimento.ps1 `
@@ -13,8 +13,12 @@
 
     Modo "cliente": texto para enviar ao cliente.
     Modo "interno": registro para o SAP.
-    Mensagens iniciadas com ⚠️ são avisos para o atendente (NÃO enviar ao cliente).
-    Validações: dia atual = dia novo; data inválida; dia do último boleto diferente do dia atual.
+    Mensagens iniciadas com aviso (emoji) sao para o atendente (NAO enviar ao cliente).
+    Validacoes: dia atual = dia novo; data invalida; dia do ultimo boleto diferente do dia atual.
+
+    IMPORTANTE: este arquivo e 100% ASCII de proposito. Acentos, bullets e emojis sao
+    escritos como \uXXXX / \UXXXXXXXX e convertidos pela funcao U() na hora da saida.
+    Assim funciona no Windows PowerShell 5.1 com ou sem BOM, sem corromper o texto.
 #>
 param(
     [Parameter(Mandatory = $true)][ValidateSet(5, 10, 15, 20, 25)][int]$Atual,
@@ -26,18 +30,24 @@ param(
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
-$cultura = [System.Globalization.CultureInfo]::InvariantCulture
-$mesesPt = @('janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
-             'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro')
-$diasMesAnterior = 5, 10, 15   # vencimentos que cobram o mês anterior
+function U([string]$s) {
+    $s = [regex]::Replace($s, '\\U([0-9A-Fa-f]{8})', { param($m) [char]::ConvertFromUtf32([Convert]::ToInt32($m.Groups[1].Value, 16)) })
+    $s = [regex]::Replace($s, '\\u([0-9A-Fa-f]{4})', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) })
+    return $s
+}
 
-# --- 1. Validações -----------------------------------------------------------
+$cultura = [System.Globalization.CultureInfo]::InvariantCulture
+$mesesPt = @('janeiro', 'fevereiro', 'mar\u00e7o', 'abril', 'maio', 'junho',
+             'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro')
+$diasMesAnterior = 5, 10, 15   # vencimentos que cobram o m\u00eas anterior
+
+# --- 1. Validacoes -----------------------------------------------------------
 if ($Atual -eq $Novo) {
-    Write-Output "⚠️ [NÃO ENVIAR AO CLIENTE] O dia atual e o novo são iguais (dia $Novo). Não há alteração de vencimento a ser feita."
+    Write-Output (U "\u26a0\ufe0f [N\u00c3O ENVIAR AO CLIENTE] O dia atual e o novo s\u00e3o iguais (dia $Novo). N\u00e3o h\u00e1 altera\u00e7\u00e3o de vencimento a ser feita.")
     exit
 }
 
-# --- 2. Leitura da data do último boleto (dd/mm ou dd/mm/aaaa) ---------------
+# --- 2. Leitura da data do ultimo boleto (dd/mm ou dd/mm/aaaa) ---------------
 $entrada   = $UltimoGerado.Trim()
 $ultimoDue = $null
 
@@ -62,17 +72,17 @@ elseif ($entrada -match '^(\d{1,2})/(\d{1,2})$') {
 }
 
 if ($null -eq $ultimoDue) {
-    Write-Output "⚠️ [NÃO ENVIAR AO CLIENTE] Data inválida ('$entrada'). Use dd/mm ou dd/mm/aaaa e rode o atalho novamente."
+    Write-Output (U "\u26a0\ufe0f [N\u00c3O ENVIAR AO CLIENTE] Data inv\u00e1lida ('$entrada'). Use dd/mm ou dd/mm/aaaa e rode o atalho novamente.")
     exit
 }
 
-# --- 2.1 Conferência: o último boleto deve vencer no dia ATUAL informado ----
+# --- 2.1 Conferencia: o ultimo boleto deve vencer no dia ATUAL informado ----
 if ($ultimoDue.Day -ne $Atual) {
-    Write-Output ("⚠️ [NÃO ENVIAR AO CLIENTE] O último boleto informado vence no dia " + $ultimoDue.Day + ", mas o vencimento atual indicado foi dia $Atual. Confira no sistema e rode o atalho novamente.")
+    Write-Output (U ("\u26a0\ufe0f [N\u00c3O ENVIAR AO CLIENTE] O \u00faltimo boleto informado vence no dia " + $ultimoDue.Day + ", mas o vencimento atual indicado foi dia $Atual. Confira no sistema e rode o atalho novamente."))
     exit
 }
 
-# --- 3. Cálculo das referências e dos vencimentos ----------------------------
+# --- 3. C\u00e1lculo das referencias e dos vencimentos ----------------------------
 $deslocaAtual = if ($Atual -in $diasMesAnterior) { -1 } else { 0 }
 $refUltimo    = $ultimoDue.AddMonths($deslocaAtual)
 $refProximo   = $refUltimo.AddMonths(1)
@@ -86,32 +96,32 @@ $ultimoStr    = $ultimoDue.ToString('dd/MM', $cultura)
 $proximoStr   = $proximoDue.ToString('dd/MM', $cultura)
 $intervalo    = [int]($proximoDue - $ultimoDue).TotalDays
 
-# --- 4. Saída ----------------------------------------------------------------
+# --- 4. Sa\u00edda ----------------------------------------------------------------
 if ($Modo -eq 'cliente') {
 
     if (($Atual -in $diasMesAnterior) -and ($Novo -in 20, 25)) {
-        $regra = '📅 Você pagará 2 boletos no mesmo mês: como o vencimento mudou para o mês vigente, você pagará o referente ao mês passado no início do mês e o deste mês no final.'
+        $regra = '\U0001f4c5 Voc\u00ea pagar\u00e1 2 boletos no mesmo m\u00eas: como o vencimento mudou para o m\u00eas vigente, voc\u00ea pagar\u00e1 o referente ao m\u00eas passado no in\u00edcio do m\u00eas e o deste m\u00eas no final.'
     }
     elseif (($Atual -in 20, 25) -and ($Novo -in $diasMesAnterior)) {
-        $regra = "📅 Haverá um intervalo maior entre vencimentos: o próximo boleto será referente ao mês anterior e só vencerá no mês seguinte, gerando um intervalo de $intervalo dias entre o último e o próximo boleto."
+        $regra = "\U0001f4c5 Haver\u00e1 um intervalo maior entre vencimentos: o pr\u00f3ximo boleto ser\u00e1 referente ao m\u00eas anterior e s\u00f3 vencer\u00e1 no m\u00eas seguinte, gerando um intervalo de $intervalo dias entre o \u00faltimo e o pr\u00f3ximo boleto."
     }
     else {
-        $regra = '📅 Apenas ajuste no dia: a referência do mês de cobrança continuará a mesma, alterando apenas o dia exato do pagamento dentro do mês.'
+        $regra = '\U0001f4c5 Apenas ajuste no dia: a refer\u00eancia do m\u00eas de cobran\u00e7a continuar\u00e1 a mesma, alterando apenas o dia exato do pagamento dentro do m\u00eas.'
     }
 
-    Write-Output ("Compreendo a sua solicitação para alterar a data de vencimento para o dia $Novo.`n`n" +
-        "Para alinharmos as expectativas, como as nossas datas possuem referências de cobrança diferentes (mês anterior vs. mês vigente), essa mudança gerará o seguinte ajuste no seu faturamento:`n`n" +
+    Write-Output (U ("Compreendo a sua solicita\u00e7\u00e3o para alterar a data de vencimento para o dia $Novo.`n`n" +
+        "Para alinharmos as expectativas, como as nossas datas possuem refer\u00eancias de cobran\u00e7a diferentes (m\u00eas anterior vs. m\u00eas vigente), essa mudan\u00e7a gerar\u00e1 o seguinte ajuste no seu faturamento:`n`n" +
         "$regra`n`n" +
-        "O cenário da sua assinatura ficará assim:`n" +
-        "• Último boleto gerado: vencimento em $ultimoStr (referente ao mês de $mesUltimo).`n" +
-        "• Próximo boleto a faturar: vencimento em $proximoStr (referente ao mês de $mesProximo).`n`n" +
-        "Você está de acordo com este ajuste para que eu possa encaminhar a solicitação de alteração ao nosso setor Financeiro?")
+        "O cen\u00e1rio da sua assinatura ficar\u00e1 assim:`n" +
+        "\u2022 \u00daltimo boleto gerado: vencimento em $ultimoStr (referente ao m\u00eas de $mesUltimo).`n" +
+        "\u2022 Pr\u00f3ximo boleto a faturar: vencimento em $proximoStr (referente ao m\u00eas de $mesProximo).`n`n" +
+        "Voc\u00ea est\u00e1 de acordo com este ajuste para que eu possa encaminhar a solicita\u00e7\u00e3o de altera\u00e7\u00e3o ao nosso setor Financeiro?"))
 }
 else {
-    Write-Output ("Alteração Data Vencimento`n`n" +
+    Write-Output (U ("Altera\u00e7\u00e3o Data Vencimento`n`n" +
         "Cliente entrou em contato solicitando para alterar a data de vencimento de seus boletos do dia $Atual para todo dia $Novo.`n`n" +
-        "Foram passadas as seguintes informações ao cliente:`n" +
-        "Último boleto gerado: $ultimoStr - Referente ao mês de $mesUltimo`n" +
-        "Próximo boleto gerado: $proximoStr - Referente ao mês de $mesProximo`n`n" +
-        "Por gentileza, verificar.")
+        "Foram passadas as seguintes informa\u00e7\u00f5es ao cliente:`n" +
+        "\u00daltimo boleto gerado: $ultimoStr - Referente ao m\u00eas de $mesUltimo`n" +
+        "Pr\u00f3ximo boleto gerado: $proximoStr - Referente ao m\u00eas de $mesProximo`n`n" +
+        "Por gentileza, verificar."))
 }
